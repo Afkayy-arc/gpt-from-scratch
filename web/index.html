@@ -79,14 +79,29 @@
   }));
 
   try {
+    const started = performance.now();
     const res = await fetch("model.bin");
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const started = performance.now();
-    gpt = load(await res.arrayBuffer());
+    // Stream the download so the page can show progress for the 25 MB of weights.
+    const total = +res.headers.get("content-length") || 0;
+    const reader = res.body.getReader(), chunks = [];
+    let got = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      chunks.push(value);
+      got += value.length;
+      $("lede").textContent = `Downloading the model: ${(got / 1e6).toFixed(1)}` +
+        (total ? ` of ${(total / 1e6).toFixed(1)} MB` : " MB") + "…";
+    }
+    const bytes = new Uint8Array(got);
+    let at = 0;
+    for (const c of chunks) { bytes.set(c, at); at += c.length; }
+    gpt = load(bytes.buffer);
     const c = gpt.config, params = Object.values(gpt.w).reduce((n, w) => n + w.length, 0);
     $("lede").textContent = `${(params / 1e6).toFixed(1)}M parameters, ${c.layers} layers, ` +
       `${c.heads} attention heads, a ${c.vocab.toLocaleString()}-token vocabulary. ` +
-      `Loaded in ${((performance.now() - started) / 1000).toFixed(1)} s.`;
+      `Ready in ${((performance.now() - started) / 1000).toFixed(1)} s.`;
     $("go").disabled = false;
   } catch (e) {
     $("lede").textContent = `Could not load the model (${e.message}).`;
