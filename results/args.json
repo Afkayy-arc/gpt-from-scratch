@@ -1,7 +1,7 @@
 {
- "data": "data",
- "out": "runs/mac",
- "device": "mps",
+ "data": "..\\tinystories",
+ "out": "..\\runs\\pc",
+ "device": "dml",
  "steps": "20000",
  "batch": "32",
  "lr": "0.001",
