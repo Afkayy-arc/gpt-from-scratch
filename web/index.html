@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>tinygpt: a GPT trained from scratch, running in your browser</title>
+<style>
+  :root { --ink: #16161a; --muted: #6b6b76; --line: #e4e4e9; --paper: #fbfbf8; --accent: #2f5bd3; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--paper); color: var(--ink);
+         font: 16px/1.6 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 48px 20px 80px; }
+  h1 { font-size: 28px; line-height: 1.2; margin: 0 0 8px; letter-spacing: -0.01em; }
+  .lede { color: var(--muted); margin: 0 0 28px; }
+  label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+  textarea { width: 100%; min-height: 72px; padding: 12px 14px; font: inherit; color: inherit; resize: vertical;
+             border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+  textarea:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .controls { display: flex; flex-wrap: wrap; gap: 20px; align-items: end; margin: 14px 0 24px; }
+  .controls div { display: flex; flex-direction: column; }
+  input[type=range] { width: 160px; accent-color: var(--accent); }
+  button { font: inherit; font-weight: 600; padding: 10px 18px; border-radius: 8px; border: 0; cursor: pointer;
+           background: var(--ink); color: #fff; }
+  button:disabled { opacity: 0.45; cursor: progress; }
+  .story { white-space: pre-wrap; min-height: 220px; padding: 20px 22px; border: 1px solid var(--line);
+           border-radius: 8px; background: #fff; font: 18px/1.7 ui-serif, Georgia, serif; }
+  .story .prompt { color: var(--muted); }
+  .stats { display: flex; gap: 18px; flex-wrap: wrap; font: 13px/1.4 ui-monospace, Menlo, monospace;
+           color: var(--muted); margin-top: 10px; min-height: 18px; }
+  .chips { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+  .chips button { background: transparent; color: var(--ink); border: 1px solid var(--line); font-weight: 400;
+                  padding: 4px 10px; font-size: 14px; }
+  footer { margin-top: 40px; padding-top: 20px; border-top: 1px solid var(--line); color: var(--muted); font-size: 14px; }
+  a { color: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <h1>A GPT trained from scratch, running in your browser</h1>
+  <p class="lede" id="lede">Loading the model…</p>
+
+  <label for="prompt">Start a story</label>
+  <textarea id="prompt">Once upon a time, there was a little girl named Lily. She</textarea>
+  <div class="chips" aria-label="Example openings">
+    <button type="button">Tom found a shiny box under his bed.</button>
+    <button type="button">The dog and the cat were not friends.</button>
+    <button type="button">One rainy day, Mia</button>
+  </div>
+
+  <div class="controls">
+    <div><label for="temp">Temperature <span id="tempv">0.8</span></label>
+      <input id="temp" type="range" min="0.1" max="1.5" step="0.1" value="0.8"></div>
+    <div><label for="len">Length <span id="lenv">200</span> tokens</label>
+      <input id="len" type="range" min="20" max="240" step="10" value="200"></div>
+    <button id="go" disabled>Generate</button>
+  </div>
+
+  <div class="story" id="story" aria-live="polite"></div>
+  <div class="stats" id="stats"></div>
+
+  <footer>
+    Every part is written by hand: the BPE tokenizer, the transformer, the training loop, and this page's
+    inference code, which runs the model in plain JavaScript on your CPU. Nothing is sent to a server.
+    It was trained on <a href="https://huggingface.co/datasets/roneneldan/TinyStories">TinyStories</a>, so it
+    only knows simple children's stories. <a href="https://github.com/Afkayy-arc/gpt-from-scratch">Source code</a>
+  </footer>
+</main>
+<script type="module">
+  import { load } from "./gpt.js";
+  const $ = (id) => document.getElementById(id);
+  let gpt;
+
+  for (const [input, out] of [["temp", "tempv"], ["len", "lenv"]])
+    $(input).addEventListener("input", () => ($(out).textContent = $(input).value));
+  document.querySelectorAll(".chips button").forEach((b) => b.addEventListener("click", () => {
+    $("prompt").value = b.textContent;
+    $("go").click();
+  }));
+
+  try {
+    const res = await fetch("model.bin");
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const started = performance.now();
+    gpt = load(await res.arrayBuffer());
+    const c = gpt.config, params = Object.values(gpt.w).reduce((n, w) => n + w.length, 0);
+    $("lede").textContent = `${(params / 1e6).toFixed(1)}M parameters, ${c.layers} layers, ` +
+      `${c.heads} attention heads, a ${c.vocab.toLocaleString()}-token vocabulary. ` +
+      `Loaded in ${((performance.now() - started) / 1000).toFixed(1)} s.`;
+    $("go").disabled = false;
+  } catch (e) {
+    $("lede").textContent = `Could not load the model (${e.message}).`;
+  }
+
+  $("go").addEventListener("click", async () => {
+    if (!gpt || $("go").disabled) return;
+    $("go").disabled = true;
+    const prompt = $("prompt").value;
+    const story = $("story");
+    story.replaceChildren(Object.assign(document.createElement("span"), { className: "prompt", textContent: prompt }));
+    const out = story.appendChild(document.createTextNode(""));
+    const started = performance.now();
+    let n = 0;
+    try {
+      for (const piece of gpt.generate(prompt, { tokens: +$("len").value, temperature: +$("temp").value })) {
+        out.textContent += piece;
+        n++;
+        if (n % 2 === 0) await new Promise((r) => setTimeout(r));  // let the page paint
+      }
+    } finally {
+      const secs = (performance.now() - started) / 1000;
+      $("stats").textContent = `${n} tokens · ${(n / secs).toFixed(0)} tokens/s on your CPU`;
+      $("go").disabled = false;
+    }
+  });
+</script>
+</body>
+</html>
