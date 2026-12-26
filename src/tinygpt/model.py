@@ -95,7 +95,8 @@ class GPT(nn.Module):
         return idx
 
     def checkpoint(self) -> dict:
-        return {"config": asdict(self.config), "model": self.state_dict()}
+        # .cpu(): DirectML tensors otherwise pickle as numpy, which torch.load(weights_only=True) rejects
+        return {"config": asdict(self.config), "model": {k: v.cpu() for k, v in self.state_dict().items()}}
 
     @classmethod
     def from_checkpoint(cls, ck: dict) -> "GPT":

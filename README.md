@@ -11,11 +11,11 @@ A small GPT where every part is written by hand: a byte-level BPE tokenizer, a t
 | Parameters | 12.3M (6 layers, 6 heads, 384 dimensions, 256-token context) |
 | Tokenizer | byte-level BPE, 4,096 tokens, trained on 100 MB of text |
 | Data | [TinyStories](https://huggingface.co/datasets/roneneldan/TinyStories) V2: 556M tokens |
-| Training | 6,500 steps × 8,192 tokens = 53M tokens, 43 minutes on an Apple M5 GPU (MPS), about 21k tokens/s |
-| Validation loss | 8.35 at the start (ln 4096 = 8.32, a uniform guess) → **1.69** |
+| Training | 20,000 steps × 8,192 tokens = 164M tokens, 73 minutes on an AMD RX 6900 XT (DirectML), about 37k tokens/s |
+| Validation loss | 8.35 at the start (ln 4096 = 8.32, a uniform guess) → **1.42** |
 | Browser speed | about 87 tokens/s in Chrome, plain JavaScript on one CPU core |
 
-Training was planned for 20,000 steps and stopped at 6,500, because a power cut left the machine on battery. The loss was still falling, so a longer run would do better.
+A first run on an Apple M5 GPU (MPS, about 21k tokens/s) was cut off by a power cut at step 6,500, at loss 1.69. Up to that step, the two runs' curves agree within 0.01. The run below is the complete one.
 
 | Step | Tokens seen | Validation loss |
 |---|---|---|
@@ -23,10 +23,11 @@ Training was planned for 20,000 steps and stopped at 6,500, because a power cut 
 | 500 | 4M | 2.90 |
 | 1,000 | 8M | 2.32 |
 | 2,000 | 16M | 2.00 |
-| 3,000 | 25M | 1.87 |
 | 4,000 | 33M | 1.79 |
-| 5,000 | 41M | 1.74 |
-| 6,500 | 53M | 1.69 |
+| 6,500 | 53M | 1.68 |
+| 10,000 | 82M | 1.58 |
+| 15,000 | 123M | 1.47 |
+| 20,000 | 164M | 1.42 |
 
 The full log is in [`results/training-log.jsonl`](results/training-log.jsonl).
 
@@ -34,11 +35,11 @@ The full log is in [`results/training-log.jsonl`](results/training-log.jsonl).
 
 Prompt *"Once upon a time"*, temperature 0.8, seed 3:
 
-> Once upon a time, there was a loyal dog named Spot. Spot loved to help his friends. One sunny day, he saw a big, scary cat stuck in a tree. Spot wanted to help the cat, so he barked loudly.
-> "Come help me!" said the cat. "I have an adventure to help you."
-> Spot barked to the cat, and they both climbed the tree together. […]
+> Once upon a time, there was a small house. In the house, there was a tiny room. The house had a big window. A little boy named Tim lived in the house with his mom and dad.
+> One day, Tim's mom said, "Tim, please shut the door." Tim tried to shut the window, but he was too sleepy. He said, "Mom, I want to play outside." […]
+> When Tim's tummy was all better, he went outside to play. He saw his friend, Lucy. Lucy said, "Tim, let's play together. I have a surprise for you." Tim was very excited and they played all day.
 
-The grammar and story shape hold up. The logic slips now and then ("the cat held the cat's paw"), which is expected from a 12M-parameter model at this loss.
+The grammar and story shape hold up. The logic still slips now and then (asked to shut the door, Tim shuts the window), which is expected from a 12M-parameter model.
 
 ## How it's built
 
